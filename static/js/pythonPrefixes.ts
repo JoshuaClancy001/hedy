@@ -331,6 +331,14 @@ notes_mapping = {
     '70': 'B9',
 }
 
+duration_mapping = {
+    "whole": "1n",
+    "half": "2n",
+    "quarter": "4n",
+    "eighth": "8n",
+    "sixteenth": "16n"
+}
+
 
 def present_in_notes_mapping(value):
     note = str(value).upper()
@@ -342,4 +350,14 @@ def note_with_error(value, err):
     if not present_in_notes_mapping(note):
         raise Exception(err.format(value))
     return notes_mapping.get(note, note)
+
+def duration_with_error(value, err):
+    duration = str(value).lower()
+    valid_durations = [
+        "whole", "half", "quarter", "eighth", "sixteenth"
+    ]
+    normalized = duration_mapping.get(duration)
+    if not normalized:
+        raise Exception(err.format(value))
+    return normalized
 `;

@@ -2,7 +2,15 @@ start: program
 program: _EOL* (command _EOL+)* command?
 command: print | ask | echo | play | turtle | error_invalid_space | error_invalid | empty_line
 
-play: _PLAY (textwithoutspaces)?
+play: _PLAY (play_note (_SPACE duration_literal)?)?
+play_note: /([^\n #]+)/ -> text
+duration_literal: whole | half | quarter | eighth | sixteenth
+whole: "whole"
+half: "half"
+quarter: "quarter"
+eighth: "eighth"
+sixteenth: "sixteenth"
+
 print: _PRINT (text)?
 _color_literal : black | blue | brown | gray | green | orange | pink | purple | red | white | yellow
 ask: _ASK _SPACE? (text)?

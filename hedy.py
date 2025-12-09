@@ -32,7 +32,7 @@ import utils
 from hedy_content import KEYWORDS
 from hedy_sourcemap import SourceMap, source_map_transformer
 
-from prefixes.music import present_in_notes_mapping
+from prefixes.music import present_in_notes_mapping, duration_mapping, duration_with_error
 from prefixes.normal import get_num_sys
 
 HEDY_MAX_LEVEL = MAX_LEVEL
@@ -309,10 +309,10 @@ add_level(commands_per_level, level=9)
 add_level(commands_per_level, level=10, add=['and', 'or'])
 add_level(commands_per_level, level=11, add=['for'])
 add_level(commands_per_level, level=12, add=['define', 'call'])
-add_level(commands_per_level, level=13, add=['input', 'range', 'while'], remove=['ask', 'call', 'define', 'repeat'])
+add_level(commands_per_level, level=13, add=['input', 'range'], remove=['ask', 'call', 'define', 'repeat'])
 add_level(commands_per_level, level=14)
 add_level(commands_per_level, level=15)
-add_level(commands_per_level, level=16)
+add_level(commands_per_level, level=16, add=['while'])
 
 command_turn_literals = ['right', 'left']
 english_colors = ['black', 'blue', 'brown', 'gray', 'green', 'orange', 'pink', 'purple', 'red', 'white', 'yellow']
@@ -1464,7 +1464,7 @@ class IsComplete(Filter):
         return args != [], ('print', meta.line)
 
     def input(self, meta, args):
-        return len(args) > 0, ('input', meta.line)
+        return len(args) > 1, ('input', meta.line)
 
     def length(self, meta, args):
         return args != [], ('len', meta.line)
@@ -1863,11 +1863,21 @@ class ConvertToPython_1(ConvertToPython):
         return f"print('{argument} '+answer){self.add_debug_breakpoint()}"
 
     def play(self, meta, args):
-        if not args:
-            return self.make_play('C4', meta)
+        note = 'C4'
+        duration = None
+        if args:
+            note = self.unpack(args[0]).upper()
+        if len(args) > 1:
+            # args[1] is the duration_literal tree
+            # Extract the actual duration name (e.g., 'quarter', 'half') from the Tree
+            duration_tree = args[1]
+            if duration_tree.children:
+                duration = duration_tree.children[0].data
 
-        note = self.unpack(args[0]).upper()  # will we also support multiple notes at once?
-        return self.make_play(note, meta)
+        if duration is None:
+            return self.make_play(note, meta)
+        return self.make_play_with_duration(note, duration, meta)
+
 
     def comment(self, meta, args):
         return f"#{''.join(args)}"
@@ -1914,6 +1924,18 @@ class ConvertToPython_1(ConvertToPython):
 
     def make_forward(self, parameter):
         return self.make_turtle_command(parameter, Command.forward, 'forward', True, HedyType.integer)
+
+    def make_play_with_duration(self, note, duration, meta):
+        note_ex = make_value_error(Command.play, 'suggestion_note', self.language)
+        duration_ex = make_value_error(Command.play, 'suggestion_duration', self.language)
+
+        python = textwrap.dedent(f"""\
+            play(
+                note_with_error(localize('{note}'), {note_ex}),
+                duration_with_error('{duration}', {duration_ex})
+            )""")
+
+        return python + self.add_debug_breakpoint()
 
     def make_play(self, note, meta):
         ex = make_value_error(Command.play, 'suggestion_note', self.language)
@@ -2440,7 +2462,7 @@ class ConvertToPython_6(ConvertToPython_5):
         arg = args[0]
         note = escape_var(self.unpack(arg))
         if present_in_notes_mapping(note):  # this is a supported note
-            return self.make_play(str(note).upper(), meta)
+            return self.make_play(note.upper(), meta)
 
         if self.is_variable_with_definition(arg, meta.line):
             arg = f'{escape_var(self.unpack(arg))}.data'
@@ -2750,6 +2772,10 @@ class ConvertToPython_8_9(ConvertToPython_7):
     def repeat(self, meta, args):
         return self.make_repeat(meta, args, multiline=True)
 
+    def if_clause(self, meta, args):
+        all_lines = [ConvertToPython.indent(x) for x in args[1:]]
+        return "if " + args[0] + ":" + self.add_debug_breakpoint() + "\n" + "\n".join(all_lines)
+
     def if_pressed(self, meta, args):
         key = self.process_arg_for_data_access(args[0], meta.line)
         args = [a for a in args if a != ""]  # filter out in|dedent tokens
@@ -2922,7 +2948,7 @@ class ConvertToPython_12(ConvertToPython_11):
         arg = args[0]
         note = self.unpack(arg)
         if present_in_notes_mapping(note):  # this is a supported note
-            return self.make_play(str(note).upper(), meta)
+            return self.make_play(note.upper(), meta)
 
         if self.is_variable_with_definition(arg, meta.line):
             arg = f'{escape_var(self.unpack(arg))}.data'
@@ -3643,7 +3669,7 @@ def _restore_parser_from_file_if_present(pickle_file):
     return None
 
 
-@lru_cache(maxsize=0 if utils.is_production() else 100)
+# @lru_cache(maxsize=0 if utils.is_production() else 100)
 def get_parser(level, lang="en", keep_all_tokens=False, skip_faulty=False):
     """Return the Lark parser for a given level.
     Parser generation takes about 0.5 seconds depending on the level so

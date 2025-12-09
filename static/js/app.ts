@@ -50,9 +50,17 @@ let theStaticRoot: string = '';
 let currentTab: string;
 let theUserIsLoggedIn: boolean;
 //create a synth and connect it to the main output (your speakers)
-//const synth = new Tone.Synth().toDestination();
+const synth = new Tone.Synth({
+  envelope: {
+    attack: 0.005,   // Very quick attack
+    decay: 0.1,      // Short decay
+    sustain: 0.8,    // Hold most of the note
+    release: 0.05    // Quick release so notes don't bleed
+  }
+}).toDestination();
 
-const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+// Track when the next note can be played in Tone.js timeline
+let nextNoteTime = 0;
 
 const slides_template = `
 <!DOCTYPE html>
@@ -810,7 +818,7 @@ export function copy_to_clipboard (string: string, prompt: string) {
  * Do a POST with the error to the server so we can log it
  */
 function reportClientError(level: number, code: string, client_error: string) {
-  postJson('/report_error', {
+  postNoResponse('/report_error', {
     level: `${level}`,
     code: code,
     page: window.location.href,
@@ -819,7 +827,7 @@ function reportClientError(level: number, code: string, client_error: string) {
 }
 
 window.onerror = function reportClientException(message, source, line_number, column_number, error) {
-  postJson('/client_exception', {
+  postNoResponse('/client_exception', {
     message: message,
     source: source,
     line_number: line_number,
@@ -945,13 +953,30 @@ export function runPythonProgram(this: any, code: string, sourceMap: any, hasTur
 
   code = code_prefix + code;
 
-  (Sk as any).builtins.play = new Sk.builtin.func((notes:any) => {
-    //const now = Tone.now()
-    const note_name = notes.v;
+  // Reset the note timeline when starting a new program
+  nextNoteTime = Tone.now();
 
-    //play note_name for the duration of an 16th note
-    synth.triggerAttackRelease(note_name, "16n");
-
+  (Sk as any).builtins.play = new Sk.builtin.func((noteArg: any, durationArg?: any) => {
+    const note_name = noteArg.v;
+    const duration = durationArg ? durationArg.v : "4n";
+    
+    // Convert Tone.js duration to seconds for scheduling
+    const durationSeconds: { [key: string]: number } = {
+      "1n": 2.0,    // whole note = 2 seconds
+      "2n": 1.0,    // half note = 1 second
+      "4n": 0.5,    // quarter note = 0.5 seconds
+      "8n": 0.25,   // eighth note = 0.25 seconds
+      "16n": 0.125  // sixteenth note = 0.125 seconds
+    };
+    const noteDuration = durationSeconds[duration] || 0.5;
+    
+    // Schedule the note at the next available time in Tone.js timeline
+    const now = Tone.now();
+    const startTime = Math.max(now, nextNoteTime);
+    synth.triggerAttackRelease(note_name, duration, startTime);
+    
+    // Update next available time (add tiny gap for separation)
+    nextNoteTime = startTime + noteDuration + 0.02;
   });
   if (run_type === "run") {
     $('#variable_list').empty();
@@ -1540,7 +1565,7 @@ export function show_editor() {
 
 // See https://github.com/skulpt/skulpt/pull/579#issue-156538278 for the JS version of this code
 // We support multiple timers, even though it's unlikely we would ever need them
-let timers: number[] = [];
+let timers: any[] = [];
 
 const timeout = (func: () => void, delay: number) => {
   let id: number;
