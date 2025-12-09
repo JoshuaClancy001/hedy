@@ -2113,16 +2113,34 @@ class ConvertToPython_2(ConvertToPython_1):
             return self.make_play('C4', meta)
 
         note = escape_var(self.unpack(args[0]))
+        
+        # Check if duration is provided (second argument)
+        duration = None
+        if len(args) > 1:
+            duration_tree = args[1]
+            if hasattr(duration_tree, 'children') and duration_tree.children:
+                duration = escape_var(self.unpack(duration_tree.children[0]))
+            else:
+                duration = escape_var(self.unpack(duration_tree))
+        
         if present_in_notes_mapping(note):  # this is a supported note
-            return self.make_play(note.upper(), meta)
+            if duration:
+                return self.make_play_with_duration(note.upper(), duration, meta)
+            else:
+                return self.make_play(note.upper(), meta)
 
         if not self.is_variable_with_definition(note, meta.line):
             note = f"'{note}'"
 
         ex = make_value_error(Command.play, 'suggestion_note', self.language)
-        return textwrap.dedent(f"""\
-                play(note_with_error(localize({note}), {ex}))
-                time.sleep(0.5)""") + self.add_debug_breakpoint()
+        if duration:
+            return textwrap.dedent(f"""\
+                    play(note_with_error(localize({note}), {ex}), {duration})
+                    """) + self.add_debug_breakpoint()
+        else:
+            return textwrap.dedent(f"""\
+                    play(note_with_error(localize({note}), {ex}))
+                    time.sleep(0.5)""") + self.add_debug_breakpoint()
 
     def assign(self, meta, args):
         var_name = self.scoped_var_assign(args[0], meta.line)
