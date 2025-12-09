@@ -2189,6 +2189,52 @@ class ConvertToPython_3(ConvertToPython_2):
         else:
             return f'{list_name}[int({index})-1]'
 
+    def play(self, meta, args):
+        if not args:
+            return self.make_play('C4', meta)
+
+        # Level 3 can have list_access (e.g., "play notes at random") with optional duration
+        note = self.unpack(args[0])
+        
+        # Check if duration is provided (second argument)
+        duration = None
+        if len(args) > 1:
+            duration_tree = args[1]
+            if hasattr(duration_tree, 'children') and duration_tree.children:
+                duration = escape_var(self.unpack(duration_tree.children[0]))
+            else:
+                duration = escape_var(self.unpack(duration_tree))
+        
+        if duration is None:
+            # No duration - use inherited behavior
+            return textwrap.dedent(f"""\
+                    play({note})
+                    time.sleep(0.5)""") + self.add_debug_breakpoint()
+        else:
+            # With duration - convert to Tone notation for frontend and sleep time for backend
+            duration_to_tone = {
+                "whole": "1n",
+                "half": "2n",
+                "quarter": "4n",
+                "eighth": "8n",
+                "sixteenth": "16n"
+            }
+            
+            duration_sleep_map = {
+                "whole": 2.0,
+                "half": 1.0,
+                "quarter": 0.5,
+                "eighth": 0.25,
+                "sixteenth": 0.125
+            }
+            
+            tone_notation = duration_to_tone.get(duration.lower(), "16n")
+            sleep_time = duration_sleep_map.get(duration.lower(), 0.5)
+            
+            return textwrap.dedent(f"""\
+                    play({note}, '{tone_notation}')
+                    time.sleep({sleep_time})""") + self.add_debug_breakpoint()
+
     def add(self, meta, args):
         value = self.process_add_to_remove_from_list_argument(self.unpack(args[0]), meta)
         list_name = self.unpack(args[1])

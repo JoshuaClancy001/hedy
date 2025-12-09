@@ -3,7 +3,7 @@ _print_ask_argument: (_SPACE | (list_access textwithoutspaces?) | textwithoutspa
 
 assign: var _IS (list_access | textwithinnerspaces) _SPACE? -> assign
 assign_list: var _IS textwithinnerspaces (_COMMA textwithinnerspaces)+ _SPACE?
-play: _PLAY (list_access | textwithoutspaces)
+play: _PLAY ((list_access | textwithoutspaces) (_SPACE duration_literal)?)?
 
 list_access: var_access _AT (INT | random)
 turtle: _FORWARD ((NUMBER | list_access | textwithoutspaces))? -> forward | _TURN ((NUMBER | list_access | textwithoutspaces))? -> turn | _COLOR (_color_literal | list_access | textwithoutspaces)? -> color
