@@ -50,17 +50,7 @@ let theStaticRoot: string = '';
 let currentTab: string;
 let theUserIsLoggedIn: boolean;
 //create a synth and connect it to the main output (your speakers)
-const synth = new Tone.Synth({
-  envelope: {
-    attack: 0.005,   // Very quick attack
-    decay: 0.1,      // Short decay
-    sustain: 0.8,    // Hold most of the note
-    release: 0.05    // Quick release so notes don't bleed
-  }
-}).toDestination();
-
-// Track when the next note can be played in Tone.js timeline
-let nextNoteTime = 0;
+const synth = new Tone.PolySynth(Tone.Synth).toDestination();
 
 const slides_template = `
 <!DOCTYPE html>
@@ -483,6 +473,14 @@ export function stopit() {
   // We bucket-fix stop the current program by setting the run limit to 1ms
   Sk.execLimit = 1;
   clearTimeouts();
+  
+  // Stop all currently playing notes
+  try {
+    synth.releaseAll(Tone.now());
+  } catch (e) {
+    console.error('Error stopping synth:', e);
+  }
+  
   $('#stopit').hide();
   $('#runit').show();
   $('#ask_modal').hide();
@@ -953,30 +951,11 @@ export function runPythonProgram(this: any, code: string, sourceMap: any, hasTur
 
   code = code_prefix + code;
 
-  // Reset the note timeline when starting a new program
-  nextNoteTime = Tone.now();
-
   (Sk as any).builtins.play = new Sk.builtin.func((noteArg: any, durationArg?: any) => {
     const note_name = noteArg.v;
-    const duration = durationArg ? durationArg.v : "4n";
+    const duration = durationArg ? durationArg.v : "16n";
     
-    // Convert Tone.js duration to seconds for scheduling
-    const durationSeconds: { [key: string]: number } = {
-      "1n": 2.0,    // whole note = 2 seconds
-      "2n": 1.0,    // half note = 1 second
-      "4n": 0.5,    // quarter note = 0.5 seconds
-      "8n": 0.25,   // eighth note = 0.25 seconds
-      "16n": 0.125  // sixteenth note = 0.125 seconds
-    };
-    const noteDuration = durationSeconds[duration] || 0.5;
-    
-    // Schedule the note at the next available time in Tone.js timeline
-    const now = Tone.now();
-    const startTime = Math.max(now, nextNoteTime);
-    synth.triggerAttackRelease(note_name, duration, startTime);
-    
-    // Update next available time (add tiny gap for separation)
-    nextNoteTime = startTime + noteDuration + 0.02;
+    synth.triggerAttackRelease(note_name, duration);
   });
   if (run_type === "run") {
     $('#variable_list').empty();
@@ -1019,6 +998,11 @@ export function runPythonProgram(this: any, code: string, sourceMap: any, hasTur
 
     const currentProgram: number = Number(sessionStorage.getItem('currentProgram') || 0) + 1;
     sessionStorage.setItem('currentProgram', currentProgram.toString());
+
+    // Start the audio context if music is being used
+    if (hasMusic) {
+      Tone.start();
+    }
 
     return Sk.misceval.asyncToPromise(() =>
       Sk.importMainWithBody("<stdin>", false, code, true), {

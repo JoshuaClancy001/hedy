@@ -1929,11 +1929,23 @@ class ConvertToPython_1(ConvertToPython):
         note_ex = make_value_error(Command.play, 'suggestion_note', self.language)
         duration_ex = make_value_error(Command.play, 'suggestion_duration', self.language)
 
+        # Map duration names to sleep times in seconds
+        duration_sleep_map = {
+            "whole": 2.0,
+            "half": 1.0,
+            "quarter": 0.5,
+            "eighth": 0.25,
+            "sixteenth": 0.125
+        }
+        
+        sleep_time = duration_sleep_map.get(duration.lower(), 0.5)
+
         python = textwrap.dedent(f"""\
             play(
                 note_with_error(localize('{note}'), {note_ex}),
                 duration_with_error('{duration}', {duration_ex})
-            )""")
+            )
+            time.sleep({sleep_time})""")
 
         return python + self.add_debug_breakpoint()
 
